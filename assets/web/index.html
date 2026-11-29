@@ -4,9 +4,61 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <title>Recorrido 3D</title>
-  <link rel="stylesheet" href="./styles.css" />
+  <style>
+    :root { --accent: #34d399; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; height: 100%; overflow: hidden; background: #0b1114; color: #fff;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      touch-action: none; user-select: none; -webkit-user-select: none; overscroll-behavior: none;
+    }
+    canvas { display: block; touch-action: none; }
 
-  <!-- Importmap para dependencias locales -->
+    #hud {
+      position: fixed; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 8px;
+      padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 8px max(10px, env(safe-area-inset-left));
+      background: linear-gradient(rgba(0,0,0,.55), rgba(0,0,0,0)); z-index: 10;
+    }
+    #hud .title { flex: 1; font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #hud button {
+      border: 1px solid rgba(255,255,255,.35); background: rgba(20,30,34,.6); color: #fff;
+      padding: 8px 12px; border-radius: 999px; font-size: 13px; backdrop-filter: blur(6px);
+    }
+    #hud button.active { background: var(--accent); color: #062018; border-color: var(--accent); font-weight: 600; }
+    #hud button#btnBack { padding: 8px 12px; }
+    body.vr #hud, body.vr #toast { display: none; }
+
+    #toast {
+      position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+      max-width: 88vw; padding: 10px 16px; border-radius: 12px; background: rgba(0,0,0,.72);
+      font-size: 13px; text-align: center; opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 12;
+    }
+    #toast.show { opacity: 1; }
+
+    #loading, #intro {
+      position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; gap: 14px; background: #0b1114; text-align: center; padding: 24px;
+    }
+    #intro { display: none; z-index: 30; background: rgba(5,10,12,.96); }
+    #intro h2 { margin: 0; font-size: 20px; }
+    #intro p { margin: 0; max-width: 520px; opacity: .85; line-height: 1.4; font-size: 14px; }
+    #count { font-size: 56px; font-weight: 700; color: var(--accent); }
+    .bar { width: min(260px, 70vw); height: 6px; border-radius: 3px; background: rgba(255,255,255,.15); overflow: hidden; }
+    .bar > i { display: block; height: 100%; width: 0%; background: var(--accent); transition: width .15s; }
+
+    #padInfo {
+      position: fixed; left: max(10px, env(safe-area-inset-left)); bottom: max(10px, env(safe-area-inset-bottom));
+      padding: 6px 10px; border-radius: 8px; background: rgba(0,0,0,.65); font-size: 12px;
+      opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 12; max-width: 60vw;
+    }
+    #padInfo.show { opacity: 1; }
+    body.vr #padInfo { display: none; }
+    #padStatus { font-size: 13px; opacity: .9; }
+
+    #fade { position: fixed; inset: 0; background: #000; opacity: 0; transition: opacity .14s; pointer-events: none; z-index: 15; }
+  </style>
+
+  <!-- Todo corre offline: three.js está copiado en vendor/ -->
   <script type="importmap">
     {
       "imports": {
@@ -17,35 +69,33 @@
   </script>
 </head>
 <body>
-  <!-- HUD / Controles -->
-  <header id="hud" role="toolbar">
+  <div id="hud">
     <button id="btnBack" aria-label="Volver">←</button>
     <div class="title" id="title">Recorrido</div>
     <button id="btnOrbit" class="active">Explorar</button>
     <button id="btnWalk">Caminar</button>
     <button id="btnVR">VR</button>
-  </header>
+  </div>
 
-  <!-- Notificaciones y efectos -->
-  <div id="toast" role="status" aria-live="polite"></div>
+  <div id="toast"></div>
+  <div id="padInfo"></div>
   <div id="fade"></div>
 
-  <!-- Pantalla de introducción VR -->
-  <div id="intro" role="dialog" aria-modal="true" aria-labelledby="introTitle">
-    <h2 id="introTitle">Modo VR</h2>
+  <div id="intro">
+    <h2>Modo VR</h2>
     <p>Coloca el teléfono en el visor en horizontal.<br />
        Mira al piso y toca el botón del visor para teletransportarte.<br />
-       Mantén presionado 1 segundo para salir.</p>
+       Mantén presionado 1 segundo para salir.<br />
+       Con joystick: moverte con el stick · botón A teletransporta · botón B sale.</p>
+    <p id="padStatus">Control: no detectado (mueve el joystick para activarlo)</p>
     <div id="count">4</div>
   </div>
 
-  <!-- Pantalla de carga -->
-  <div id="loading" role="status">
+  <div id="loading">
     <div id="loadingText">Cargando modelo…</div>
-    <div class="bar" aria-hidden="true"><i id="loadingBar"></i></div>
+    <div class="bar"><i id="loadingBar"></i></div>
   </div>
 
-  <!-- Punto de entrada de la aplicación -->
   <script type="module" src="./js/app.js"></script>
 </body>
 </html>

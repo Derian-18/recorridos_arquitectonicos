@@ -393,8 +393,144 @@ $('btnVR').addEventListener('click', async () => {
   }, 1000);
 });
 
+// ───────────────────────── Control físico: joystick (Gamepad API) y teclado ─────────────────────────
+// Convive con los gestos táctiles: si no hay control, todo sigue funcionando con toques.
+const MOVE_SPEED = 1.6; // m/s al empujar el stick al máximo
+const TURN_SPEED = 1.8; // rad/s con el stick derecho / teclas Q-E
+const DEADZONE = 0.2;
+
+const keys = new Set();
+window.addEventListener('keydown', (e) => {
+  if (!keys.has(e.code)) showPadInfo('Tecla: ' + e.code);
+  keys.add(e.code);
+  if (mode !== 'orbit' && e.code.startsWith('Arrow')) e.preventDefault();
+});
+window.addEventListener('keyup', (e) => keys.delete(e.code));
+window.addEventListener('blur', () => keys.clear());
+
+let padInfoTimer = null;
+function showPadInfo(msg) {
+  const el = $('padInfo');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(padInfoTimer);
+  padInfoTimer = setTimeout(() => el.classList.remove('show'), 2500);
+}
+
+function getPad() {
+  const list = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (const p of list) if (p && p.connected) return p;
+  return null;
+}
+
+let padId = null;
+let lastAxesMsg = '';
+const prevButtons = [];
+const _fwd = new THREE.Vector3();
+const _move = new THREE.Vector3();
+const _down = new THREE.Raycaster();
+_down.far = 1.2;
+const _origin = new THREE.Vector3();
+const _dn = new THREE.Vector3(0, -1, 0);
+let lastSnap = 0;
+
+/** Dirección horizontal hacia donde mira la cámara (en VR, hacia donde miras con la cabeza). */
+function headingForward(out) {
+  camera.getWorldDirection(out);
+  out.y = 0;
+  if (out.lengthSq() < 1e-4) out.set(-Math.sin(rig.rotation.y), 0, -Math.cos(rig.rotation.y));
+  return out.normalize();
+}
+
+/** Mantiene los pies sobre el piso (rampas, escalones chicos) sin trepar paredes. */
+function snapToFloor(now) {
+  if (now - lastSnap < 80) return;
+  lastSnap = now;
+  _origin.set(rig.position.x, rig.position.y + 0.6, rig.position.z);
+  _down.set(_origin, _dn);
+  const h = _down.intersectObjects(pickables, false)[0];
+  if (!h || !h.face) return;
+  _n.copy(h.face.normal).transformDirection(h.object.matrixWorld);
+  if (_n.y > 0.7 && Math.abs(h.point.y - rig.position.y) < 0.6) {
+    rig.position.y += (h.point.y - rig.position.y) * 0.35;
+  }
+}
+
+function updateInput(dt, now) {
+  const gp = getPad();
+  if (gp && gp.id !== padId) {
+    padId = gp.id;
+    showPadInfo('Control: ' + gp.id.slice(0, 48));
+    $('padStatus').textContent = 'Control detectado ✓';
+  } else if (!gp && padId) {
+    padId = null;
+    $('padStatus').textContent = 'Control: no detectado (mueve el joystick para activarlo)';
+  }
+
+  let mx = 0; // derecha(+) / izquierda(-)
+  let mz = 0; // atrás(+) / adelante(-)
+  let turn = 0;
+
+  if (gp) {
+    const axis = (i) => (Math.abs(gp.axes[i] || 0) > DEADZONE ? gp.axes[i] : 0);
+    mx += axis(0);
+    mz += axis(1);
+    turn += axis(2);
+    const btn = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
+    if (btn(12)) mz -= 1; // cruceta
+    if (btn(13)) mz += 1;
+    if (btn(14)) mx -= 1;
+    if (btn(15)) mx += 1;
+
+    // Para saber qué manda tu control: se muestra un momento en pantalla
+    const active = [];
+    gp.axes.forEach((v, i) => { if (Math.abs(v) > DEADZONE) active.push(`eje${i}=${v.toFixed(2)}`); });
+    const msg = active.join(' ');
+    if (msg && msg !== lastAxesMsg) showPadInfo(msg);
+    lastAxesMsg = msg;
+
+    gp.buttons.forEach((b, i) => {
+      if (b.pressed && !prevButtons[i]) {
+        showPadInfo('Botón ' + i);
+        if (mode === 'walk' || mode === 'vr') {
+          if (i === 0) onTap(window.innerWidth / 2, window.innerHeight / 2); // A: teletransportar a donde miras
+          if (i === 1 && mode === 'vr') setMode('walk'); // B: salir de VR
+        }
+      }
+      prevButtons[i] = b.pressed;
+    });
+  }
+
+  // Teclado (muchos controles de visor mandan flechas/WASD)
+  if (keys.has('KeyW') || keys.has('ArrowUp')) mz -= 1;
+  if (keys.has('KeyS') || keys.has('ArrowDown')) mz += 1;
+  if (keys.has('KeyA') || keys.has('ArrowLeft')) mx -= 1;
+  if (keys.has('KeyD') || keys.has('ArrowRight')) mx += 1;
+  if (keys.has('KeyQ')) turn -= 1;
+  if (keys.has('KeyE')) turn += 1;
+
+  if (mode !== 'walk' && mode !== 'vr') return;
+
+  const len = Math.hypot(mx, mz);
+  if (len > 1) { mx /= len; mz /= len; }
+
+  if (turn) {
+    if (mode === 'vr') rig.rotation.y -= turn * TURN_SPEED * dt;
+    else { yaw -= turn * TURN_SPEED * dt; applyWalkLook(); }
+  }
+
+  if (mx || mz) {
+    headingForward(_fwd);
+    // derecha = adelante × arriba = (-fz, 0, fx)
+    _move.set(_fwd.x * -mz + -_fwd.z * mx, 0, _fwd.z * -mz + _fwd.x * mx);
+    rig.position.addScaledVector(_move, MOVE_SPEED * dt);
+    snapToFloor(now);
+  }
+}
+
 // ───────────────────────── Bucle de render ─────────────────────────
 let lastRay = 0;
+let lastTime = performance.now();
 
 function updateReticle(now) {
   if (now - lastRay < 100) return; // el raycast cuesta: 10 veces por segundo basta
@@ -410,6 +546,9 @@ function updateReticle(now) {
 }
 
 renderer.setAnimationLoop((now) => {
+  const dt = Math.min((now - lastTime) / 1000, 0.1);
+  lastTime = now;
+
   if (mode === 'orbit') {
     controls.update();
   } else if (mode === 'vr') {
@@ -418,8 +557,10 @@ renderer.setAnimationLoop((now) => {
       pendingRecenter = false;
     }
     gyro.update();
-    updateReticle(now);
   }
+
+  updateInput(dt, now); // joystick / teclado (después del giroscopio: usa hacia dónde miras)
+  if (mode === 'vr') updateReticle(now);
 
   if (mode === 'vr') stereo.render(scene, camera);
   else renderer.render(scene, camera);
