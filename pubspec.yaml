@@ -9,6 +9,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_inappwebview: ^6.1.5
+  wakelock_plus: ^1.8.2
 
 dev_dependencies:
   flutter_test:
@@ -17,7 +19,6 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
-  # Flutter NO incluye subcarpetas automáticamente: hay que listar cada una.
   assets:
     - assets/images/
     - assets/web/
