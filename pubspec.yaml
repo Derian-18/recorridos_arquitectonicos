@@ -17,3 +17,15 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # Flutter NO incluye subcarpetas automáticamente: hay que listar cada una.
+  assets:
+    - assets/images/
+    - assets/web/
+    - assets/web/js/
+    - assets/web/models/
+    - assets/web/vendor/three/build/
+    - assets/web/vendor/three/examples/jsm/loaders/
+    - assets/web/vendor/three/examples/jsm/utils/
+    - assets/web/vendor/three/examples/jsm/effects/
+    - assets/web/vendor/three/examples/jsm/controls/
+    - assets/web/vendor/three/examples/jsm/libs/draco/gltf/
